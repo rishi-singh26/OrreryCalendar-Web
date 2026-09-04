@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Orrery Calendar</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  
+  <div class="header-row">
+    <div class="date-block">
+    </div>
+    <div class="header-actions">
+      <button id="saveBtn" type="button" class="header-btn header-btn-accent">Save</button>
+      <div class="popover-wrap">
+        <button id="savedBtn" type="button" class="header-btn header-btn-muted" aria-expanded="false" aria-controls="savedPanel">Saved</button>
+        <div class="popover-panel saved-panel" id="savedPanel" role="dialog" aria-label="Saved dates" hidden>
+          <div class="saved-list" id="savedList">
+            <div class="saved-empty" id="savedEmpty">No saved dates yet.</div>
+          </div>
+        </div>
+      </div>
+      <div class="popover-wrap">
+        <button id="settingsBtn" type="button" class="header-btn header-btn-muted" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
+        <div class="popover-panel settings-panel" id="settingsPanel" role="dialog" aria-label="Settings" hidden>
+          <label class="switch">
+            <input type="checkbox" id="orbitsToggle" checked>
+            <span class="track"><span class="thumb"></span></span>
+            <span class="switch-text">Show orbits</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="labelsToggle" checked>
+            <span class="track"><span class="thumb"></span></span>
+            <span class="switch-text">Show labels</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="compactMoonToggle">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="switch-text">Small moon</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="themeToggle">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="switch-text">Light mode</span>
+          </label>
+          <div class="select-row">
+            <span class="select-label">Date range</span>
+            <select id="rangeSelect">
+              <option value="5">&plusmn;5 years</option>
+              <option value="10">&plusmn;10 years</option>
+              <option value="15">&plusmn;15 years</option>
+              <option value="20">&plusmn;20 years</option>
+              <option value="50">&plusmn;50 years</option>
+              <option value="100">&plusmn;100 years</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="header-row">
+    <div class="date-block">
+      <div class="year" id="year"></div>
+      <div class="date" id="date"></div>
+    </div>
+  </div>
+
+  <div class="orrery-wrap">
+    <svg id="orrery" viewBox="0 0 440 392" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="sunGradient" cx="35%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#f6e6ae"/>
+          <stop offset="55%" stop-color="#c9a24a"/>
+          <stop offset="100%" stop-color="#8a6a2c"/>
+        </radialGradient>
+      </defs>
+      <circle id="sun" cx="220" cy="196" r="15"></circle>
+    </svg>
+  </div>
+
+  <hr class="hr">
+
+  <div class="moon-row" id="moonRow">
+    <div class="moon-col moon-north">
+      <svg viewBox="0 0 80 80" aria-hidden="true">
+        <circle class="moon-disc-bg" cx="40" cy="40" r="28"></circle>
+        <path id="moonNorthPath" class="moon-lit"></path>
+      </svg>
+      <div class="label" id="moonNorthLabel" data-full="Northern hemisphere" data-letter="N">Northern hemisphere</div>
+      <div class="pct" id="moonNorthPct"></div>
+    </div>
+    <div class="moon-col moon-south">
+      <svg viewBox="0 0 80 80" aria-hidden="true">
+        <circle class="moon-disc-bg" cx="40" cy="40" r="28"></circle>
+        <path id="moonSouthPath" class="moon-lit"></path>
+      </svg>
+      <div class="label" id="moonSouthLabel" data-full="Southern hemisphere" data-letter="S">Southern hemisphere</div>
+      <div class="pct" id="moonSouthPct"></div>
+    </div>
+  </div>
+
+  <hr class="hr">
+
+  <div class="scrub-wrap">
+    <canvas id="scrub" tabindex="0" aria-label="Scroll through dates, use left and right arrow keys to move by one day"></canvas>
+    <div class="scrub-foot">
+      <span class="range-label" id="rangeLabel"></span>
+      <div class="scrub-foot-right">
+        <div class="popover-wrap">
+          <button id="dateBtn" type="button" class="header-btn header-btn-muted" aria-expanded="false" aria-controls="datePanel">Choose date</button>
+          <div class="popover-panel date-panel" id="datePanel" role="dialog" aria-label="Choose a date" hidden>
+            <input type="date" id="dateInput">
+          </div>
+        </div>
+        <button id="todayBtn" type="button" class="header-btn header-btn-accent">Today</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-box">
+    <div class="loading-text" id="loadingText">Calculating planetary positions&hellip;</div>
+    <div class="loading-bar"><div class="loading-bar-fill" id="loadingBarFill"></div></div>
+  </div>
+</div>
+
+
+<script src="astronomy.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
