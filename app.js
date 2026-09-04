@@ -310,21 +310,57 @@
   }
 
   // ---------- Moon rendering ----------
-  // Standard terminator-ellipse construction for a moon phase silhouette.
-  // fraction: 0 = new moon, 0.5 = full moon, 1 = new moon again.
-  function moonPathD(cx, cy, r, fraction) {
-    var theta = fraction * 2 * Math.PI;
+  // Moon phase silhouette, built as an explicit polygon (sampled points)
+  // rather than SVG arc sweep-flags — sweep-flag direction is notoriously
+  // easy to get backwards (this shape previously had exactly that bug: the
+  // limb and terminator sides were swapped), whereas a signed x-offset per
+  // sampled point is unambiguous: +1 is always screen-right, -1 always
+  // screen-left, independent of any arc-traversal-direction reasoning.
+  //
+  // fraction: 0 = new moon, 0.25 = first quarter (waxing), 0.5 = full,
+  // 0.75 = last quarter (waning), 1 = new again.
+  //
+  // outerSign picks which half-circle is the disc's own visible edge (the
+  // "limb"): +1 (right) for the whole waxing half of the cycle, -1 (left)
+  // for the whole waning half — this is what makes a Northern-Hemisphere
+  // waxing crescent/gibbous lit on the right and a waning one lit on the
+  // left (verified against Astronomy.MoonPhase's own waxing/waning sign).
+  // innerSign is the terminator's bulge direction; it matches outerSign
+  // near new moon (fraction < 0.25 or > 0.75, where the two curves nearly
+  // coincide, giving ~0% lit) and opposes it near full moon (where they
+  // trace complementary halves, giving ~100% lit).
+  function moonPathD(cx, cy, r, fraction, segments) {
+    segments = segments || 48;
+    var f = fraction - Math.floor(fraction);
+    var theta = f * 2 * Math.PI;
     var xRadius = Math.abs(Math.cos(theta)) * r;
-    var sweepOuter = fraction < 0.5 ? 1 : 0;
-    var sweepInner;
-    if (fraction < 0.25 || fraction > 0.75) {
-      sweepInner = sweepOuter;
-    } else {
-      sweepInner = 1 - sweepOuter;
+    var outerSign = f < 0.5 ? 1 : -1;
+    var innerSign = (f < 0.25 || f > 0.75) ? outerSign : -outerSign;
+
+    var points = [];
+    var i, t, y, x;
+    // Outer boundary: the limb half-circle, top (-r) to bottom (+r).
+    for (i = 0; i <= segments; i++) {
+      t = i / segments;
+      y = -r + t * (2 * r);
+      x = outerSign * Math.sqrt(Math.max(r * r - y * y, 0));
+      points.push([cx + x, cy + y]);
     }
-    return 'M ' + cx + ' ' + (cy - r) +
-      ' A ' + xRadius + ' ' + r + ' 0 0 ' + sweepInner + ' ' + cx + ' ' + (cy + r) +
-      ' A ' + r + ' ' + r + ' 0 0 ' + sweepOuter + ' ' + cx + ' ' + (cy - r) + ' Z';
+    // Inner boundary: the terminator ellipse arc, bottom back to top,
+    // closing the polygon.
+    for (i = 0; i <= segments; i++) {
+      t = i / segments;
+      y = r - t * (2 * r);
+      var norm = 1 - (y / r) * (y / r);
+      x = innerSign * xRadius * Math.sqrt(Math.max(norm, 0));
+      points.push([cx + x, cy + y]);
+    }
+
+    var d = 'M ' + points[0][0] + ' ' + points[0][1];
+    for (i = 1; i < points.length; i++) {
+      d += ' L ' + points[i][0] + ' ' + points[i][1];
+    }
+    return d + ' Z';
   }
 
   function updateMoon(day) {

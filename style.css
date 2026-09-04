@@ -5,6 +5,9 @@
   --hair: #242420;
   --brass: #c9a24a;
   --brass-dim: #8a6a2c;
+  /* Intentionally NOT redefined under html.theme-light: the lit/dark sides of
+     the moon discs must stay bright/dark respectively in both color modes,
+     so these two are fixed regardless of theme rather than following --ink/--bg. */
   --moon-dark: #17171b;
   --moon-lit: #eae6da;
   --orbit-color: rgba(234, 230, 218, 0.22);
