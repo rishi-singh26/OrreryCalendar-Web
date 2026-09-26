@@ -1,7 +1,7 @@
 'use strict';
 
 // Bump this whenever any cached file changes so clients pick up the update.
-var CACHE_NAME = 'orrery-calendar-v1';
+var CACHE_NAME = 'orrery-calendar-v2';
 
 // Every file the app needs to run — once these are cached, the app works
 // fully offline, including a hard refresh with no network at all.
@@ -10,11 +10,14 @@ var PRECACHE_URLS = [
   './index.html',
   './style.css',
   './app.js',
+  './pwa.js',
   './astronomy.js',
   './manifest.webmanifest',
   './assets/Orbit%20and%20planet%20dark.png',
   './assets/Orbit%20and%20planet%20light.png',
-  './assets/Orbit%20and%20planet%20tint.png'
+  './assets/Orbit%20and%20planet%20tint.png',
+  './assets/icon-192.png',
+  './assets/icon-512.png'
 ];
 
 self.addEventListener('install', function (event) {
@@ -60,7 +63,8 @@ self.addEventListener('fetch', function (event) {
         return response;
       }).catch(function () {
         if (request.mode === 'navigate') return caches.match('./index.html');
-        return undefined;
+        // respondWith() rejects on undefined; an explicit network error is valid.
+        return Response.error();
       });
     })
   );

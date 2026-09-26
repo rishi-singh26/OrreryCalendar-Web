@@ -12,10 +12,9 @@
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
   // ---------- localStorage (defensive: falls back to in-memory if unavailable) ----------
-  // Note: localStorage is blocked inside Claude.ai's inline artifact preview sandbox.
-  // It works normally once this file is downloaded and opened directly in a browser,
-  // which is the actual intended use. This fallback keeps the app fully functional
-  // (just non-persistent for that session) rather than throwing if storage is blocked.
+  // localStorage can be blocked (private mode, sandboxed iframes, disabled site data).
+  // This fallback keeps the app fully functional, just non-persistent for that
+  // session, rather than throwing.
   var storageAvailable = (function () {
     try {
       var k = '__orrery_storage_test__';
@@ -60,12 +59,23 @@
     storageSet('orrery.rangeYears', String(years));
   }
 
+  // Drop malformed entries (older schema, hand-edited storage) so one bad row
+  // can't make rendering the Saved list throw.
+  function isValidSavedEntry(e) {
+    return !!e && typeof e === 'object' &&
+      typeof e.id === 'string' &&
+      typeof e.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.dateKey) &&
+      !isNaN(new Date(e.dateKey + 'T00:00:00Z').getTime()) &&
+      !!e.planets && typeof e.planets === 'object' &&
+      typeof e.moonPhaseDeg === 'number';
+  }
+
   function loadSavedDates() {
     var raw = storageGet('orrery.savedDates');
     if (!raw) return [];
     try {
       var arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr : [];
+      return Array.isArray(arr) ? arr.filter(isValidSavedEntry) : [];
     } catch (e) {
       return [];
     }
@@ -276,8 +286,7 @@
     for (var i = 0; i < BODIES.length; i++) {
       var name = BODIES[i];
       var p = day.planets[name];
-      var t = clamp((p.distanceAU - MIN_AU) / (MAX_AU - MIN_AU), 0, 1);
-      var r = R_MIN + (R_MAX - R_MIN) * Math.sqrt(t);
+      var r = auToRadius(p.distanceAU);
       var rad = p.angleDeg * Math.PI / 180;
       var x = CX + r * Math.cos(rad);
       // Screen y increases downward, so the sine term is negated here:
@@ -405,8 +414,18 @@
 
   var monthAbbrFmt = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 
-  function cssVar(name) {
-    return getComputedStyle(document.body).getPropertyValue(name).trim();
+  // Computed-style lookups force a style recalc, so read them once per theme
+  // change instead of on every drag/wheel frame.
+  var scrubStyle = null;
+  function refreshScrubStyle() {
+    var cs = getComputedStyle(document.body);
+    scrubStyle = {
+      tickMajor: cs.getPropertyValue('--tick-major').trim(),
+      tickMinor: cs.getPropertyValue('--tick-minor').trim(),
+      tickLabel: cs.getPropertyValue('--tick-label').trim(),
+      brass: cs.getPropertyValue('--brass').trim(),
+      font: '11px ' + cs.fontFamily
+    };
   }
 
   function drawScrub(dayIndexFloat) {
@@ -416,12 +435,13 @@
     var visibleDays = Math.ceil(cssWidth / 2 / PX_PER_DAY) + 2;
     var roundedCenter = Math.round(dayIndexFloat);
 
-    var tickMajor = cssVar('--tick-major');
-    var tickMinor = cssVar('--tick-minor');
-    var tickLabel = cssVar('--tick-label');
-    var brass = cssVar('--brass');
+    if (!scrubStyle) refreshScrubStyle();
+    var tickMajor = scrubStyle.tickMajor;
+    var tickMinor = scrubStyle.tickMinor;
+    var tickLabel = scrubStyle.tickLabel;
+    var brass = scrubStyle.brass;
 
-    ctx.font = '11px ' + getComputedStyle(document.body).fontFamily;
+    ctx.font = scrubStyle.font;
     ctx.textAlign = 'center';
 
     for (var offset = -visibleDays; offset <= visibleDays; offset++) {
@@ -522,6 +542,7 @@
   scrubCanvas.addEventListener('pointerup', endDrag);
   scrubCanvas.addEventListener('pointercancel', endDrag);
 
+  var wheelSnapTimer = null;
   scrubCanvas.addEventListener('wheel', function (e) {
     if (!STATE) return;
     e.preventDefault();
@@ -529,17 +550,22 @@
     var delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     dayIndexState = clamp(dayIndexState + delta / 30, 0, STATE.dayCount - 1);
     requestRender();
+    // Snap to a whole day once scrolling settles, like endDrag does, so the
+    // centre line lands on a tick and arrow keys step from a real day.
+    clearTimeout(wheelSnapTimer);
+    wheelSnapTimer = setTimeout(function () {
+      dayIndexState = Math.round(dayIndexState);
+      requestRender();
+    }, 150);
   }, { passive: false });
 
   scrubCanvas.addEventListener('keydown', function (e) {
     if (!STATE) return;
-    if (e.key === 'ArrowLeft') {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault(); // don't also scroll the page
       viewingOverride = null;
-      dayIndexState = clamp(dayIndexState - 1, 0, STATE.dayCount - 1);
-      requestRender();
-    } else if (e.key === 'ArrowRight') {
-      viewingOverride = null;
-      dayIndexState = clamp(dayIndexState + 1, 0, STATE.dayCount - 1);
+      var step = e.key === 'ArrowLeft' ? -1 : 1;
+      dayIndexState = clamp(Math.round(dayIndexState) + step, 0, STATE.dayCount - 1);
       requestRender();
     }
   });
@@ -720,6 +746,11 @@
   });
 
   // ---------- Settings ----------
+  var themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  function applyThemeColorMeta(light) {
+    if (themeColorMeta) themeColorMeta.setAttribute('content', light ? '#f1ede3' : '#0a0a0a');
+  }
+
   orbitsToggle.addEventListener('change', function () {
     svg.classList.toggle('hide-orbits', !orbitsToggle.checked);
     saveBoolSetting('orrery.showOrbits', orbitsToggle.checked);
@@ -739,6 +770,8 @@
   themeToggle.addEventListener('change', function () {
     document.documentElement.classList.toggle('theme-light', themeToggle.checked);
     saveBoolSetting('orrery.lightMode', themeToggle.checked);
+    applyThemeColorMeta(themeToggle.checked);
+    scrubStyle = null;
     requestRender();
   });
 
@@ -754,9 +787,10 @@
   function hideLoading() {
     loadingOverlay.classList.remove('visible');
   }
-  function showLoadingError(msg) {
+  function showLoadingError(msg, autoHideMs) {
     loadingText.textContent = msg;
     loadingOverlay.classList.add('visible');
+    if (autoHideMs) setTimeout(hideLoading, autoHideMs);
   }
 
   function updateRangeLabel() {
@@ -766,6 +800,8 @@
   }
 
   // ---------- Range setting: recompute the whole dataset ----------
+  var currentRangeYears = null; // range of the dataset currently in STATE
+
   function applyNewRange(years, preserveDate) {
     var previousDate = null;
     if (preserveDate) {
@@ -778,6 +814,7 @@
 
     computeRange(years, updateLoadingProgress).then(function (result) {
       STATE = result;
+      currentRangeYears = years;
       updateRangeLabel();
 
       viewingOverride = null;
@@ -792,8 +829,14 @@
       resizeCanvas();
       renderAll();
     }).catch(function () {
+      // The previous dataset is still intact, so restore its setting and let
+      // the error clear itself instead of leaving the overlay stuck on screen.
       rangeSelect.disabled = false;
-      showLoadingError('Could not compute that range. Please try again.');
+      if (currentRangeYears !== null) {
+        rangeSelect.value = String(currentRangeYears);
+        saveRangeYears(currentRangeYears);
+      }
+      showLoadingError('Could not compute that range. Please try again.', 3000);
     });
   }
 
@@ -818,6 +861,7 @@
   rangeSelect.value = String(initialRangeYears);
 
   document.documentElement.classList.toggle('theme-light', initialLightMode);
+  applyThemeColorMeta(initialLightMode);
 
   registerPopover(settingsBtn, settingsPanel);
   registerPopover(savedBtn, savedPanel, renderSavedList);
@@ -838,6 +882,7 @@
     rangeSelect.disabled = true;
     computeRange(initialRangeYears, updateLoadingProgress).then(function (result) {
       STATE = result;
+      currentRangeYears = initialRangeYears;
       updateRangeLabel();
       dayIndexState = todayIndex();
       rangeSelect.disabled = false;
